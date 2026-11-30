@@ -95,7 +95,7 @@ void clawInit();
 void setClawState(int state);
 
 /**
- * @brief Toggles the claw state with B and actively holds it with PID.
+ * @brief Toggles the claw with B, toggles the clamp with Y, and holds the claw with PID.
  *
  * Call repeatedly from opcontrol().
  */

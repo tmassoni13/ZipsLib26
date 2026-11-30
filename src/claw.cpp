@@ -28,6 +28,7 @@ zips::PID clawPID(0.16,
 
 int clawState = 0;
 bool clawButtonWasPressed = false;
+bool clampButtonWasPressed = false;
 
 // Configures the claw motor and zeros its IME at the closed position
 void clawInit() {
@@ -37,6 +38,8 @@ void clawInit() {
 
   clawState = 0;
   clawButtonWasPressed = false;
+  clampButtonWasPressed = false;
+  clamp.retract();
   clawPID.reset();
 }
 
@@ -49,15 +52,21 @@ void setClawState(int state) {
   clawPID.reset();
 }
 
-// Toggles the claw state with B and continuously holds its target with PID
+// Toggles the claw with B, toggles the clamp with Y, and actively holds the claw
 void clawControl() {
   const bool buttonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_B);
   const bool autonShortcut = master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN);
+  const bool clampButtonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_Y);
 
   if (buttonPressed && !clawButtonWasPressed && !autonShortcut) {
     setClawState(1 - clawState);
   }
   clawButtonWasPressed = buttonPressed;
+
+  if (clampButtonPressed && !clampButtonWasPressed) {
+    clamp.toggle();
+  }
+  clampButtonWasPressed = clampButtonPressed;
 
   const double error = clawPositions[clawState] - claw.get_position();
   const double voltage = std::clamp(clawPID.compute(error), -12.0, 12.0);
