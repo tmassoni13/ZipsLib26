@@ -5,15 +5,61 @@
 */
 
 #include "includes.h"
-#include "pros/rotation.hpp"
+#include "Chassis/PID.hpp"
+
+#include <algorithm>
+#include <array>
 
 // Claw motor
-pros::Motor claw(25, pros::MotorGearset::green);
-
-// Claw rotation sensor
-pros::Rotation clawRotation(25);
+pros::Motor claw(21, pros::MotorGearset::green, pros::MotorUnits::degrees);
 
 // Clamp piston
 pros::adi::Pneumatics clamp('A', false);
 
-// Add rest of code once lift code is dialed in
+// Claw states using IME angle values
+const std::array<double, 2> clawPositions = {0.0, 110.0};
+
+// Active claw PID with output measured in volts
+zips::PID clawPID(0.16,
+                  0.002,
+                  0.04,
+                  10,
+                  20);
+
+int clawState = 0;
+bool clawButtonWasPressed = false;
+
+// Configures the claw motor and zeros its IME at the closed position
+void clawInit() {
+  claw.set_brake_mode(pros::MotorBrake::hold);
+  claw.move_voltage(0);
+  claw.tare_position();
+
+  clawState = 0;
+  clawButtonWasPressed = false;
+  clawPID.reset();
+}
+
+// Selects one of the two configured claw states
+void setClawState(int state) {
+  state = std::clamp(state, 0, 1);
+  if (state == clawState) return;
+
+  clawState = state;
+  clawPID.reset();
+}
+
+// Toggles the claw state with B and continuously holds its target with PID
+void clawControl() {
+  const bool buttonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_B);
+  const bool autonShortcut = master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN);
+
+  if (buttonPressed && !clawButtonWasPressed && !autonShortcut) {
+    setClawState(1 - clawState);
+  }
+  clawButtonWasPressed = buttonPressed;
+
+  const double error = clawPositions[clawState] - claw.get_position();
+  const double voltage = std::clamp(clawPID.compute(error), -12.0, 12.0);
+  claw.move_voltage(static_cast<int>(voltage * 1000.0));
+}

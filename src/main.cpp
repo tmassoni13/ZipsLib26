@@ -26,6 +26,7 @@ static void piLinkInitTask(void*) {
 void initialize() {
   chassisInit();
   liftInit();
+  clawInit();
   guiInit();
   // Run PiLink + calibration in a separate task but launched from initialize.
   pros::Task(piLinkInitTask, nullptr, TASK_PRIORITY_DEFAULT, 2048, "PiLinkInit");
@@ -93,6 +94,7 @@ void opcontrol() {
 		zips::chassis.control_arcade(forward, turn, 0);
 		intakeControl();
 		liftControl();
+		clawControl();
 		pros::delay(20);
 	}
 }

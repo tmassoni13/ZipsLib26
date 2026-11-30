@@ -79,3 +79,24 @@ void setLiftHeight(int height);
  * selects height 0. Call this function repeatedly from opcontrol().
  */
 void liftControl();
+
+/**
+ * @brief Configures the claw motor and zeros its integrated encoder.
+ *
+ * The claw must be physically at its zero position when this function is called.
+ */
+void clawInit();
+
+/**
+ * @brief Selects one of the two configured claw positions.
+ *
+ * @param state Claw state index: 0 for zero degrees or 1 for 120 degrees.
+ */
+void setClawState(int state);
+
+/**
+ * @brief Toggles the claw state with B and actively holds it with PID.
+ *
+ * Call repeatedly from opcontrol().
+ */
+void clawControl();
