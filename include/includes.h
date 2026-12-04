@@ -64,24 +64,32 @@ void intakeControl();
 void liftInit();
 
 /**
- * @brief Selects one of the seven configured lift heights.
+ * @brief Provides manual lift control and runs the L2 macros.
  *
- * Values outside the valid range are clamped to heights 0 through 6.
- *
- * @param height Desired lift height index.
- */
-void setLiftHeight(int height);
-
-/**
- * @brief Handles the L1 button and updates the lift PID controller.
- *
- * A short L1 press advances one height. Holding L1 for at least 500 ms
- * selects height 0. Call this function repeatedly from opcontrol().
+ * Holding L1 drives the lift upward manually, and releasing it stops the lift.
+ * Tapping Down runs a PID return to zero. Manual upward movement is limited to
+ * 4.4 motor rotations. Tapping or double-tapping L2 runs the corresponding
+ * mechanism macro. PID control is otherwise used only by macros.
+ * Call this function repeatedly from opcontrol().
  */
 void liftControl();
 
 /**
- * @brief Configures the claw motor and zeros its integrated encoder.
+ * @brief Reports whether the L2 lift/claw/clamp macro is running.
+ *
+ * @return true while the macro is active; otherwise false.
+ */
+bool liftMacroActive();
+
+/**
+ * @brief Reports whether the active lift macro owns the intake motors.
+ *
+ * @return true while the single-tap macro controls the intake; otherwise false.
+ */
+bool liftMacroControlsIntake();
+
+/**
+ * @brief Zeros the claw encoder and selects its zero starting position.
  *
  * The claw must be physically at its zero position when this function is called.
  */

@@ -30,7 +30,7 @@ int clawState = 0;
 bool clawButtonWasPressed = false;
 bool clampButtonWasPressed = false;
 
-// Configures the claw motor and zeros its IME at the closed position
+// Zeros the claw IME at the closed position and selects the zero starting state
 void clawInit() {
   claw.set_brake_mode(pros::MotorBrake::hold);
   claw.move_voltage(0);
@@ -57,13 +57,14 @@ void clawControl() {
   const bool buttonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_B);
   const bool autonShortcut = master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN);
   const bool clampButtonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_Y);
+  const bool macroActive = liftMacroActive();
 
-  if (buttonPressed && !clawButtonWasPressed && !autonShortcut) {
+  if (!macroActive && buttonPressed && !clawButtonWasPressed && !autonShortcut) {
     setClawState(1 - clawState);
   }
   clawButtonWasPressed = buttonPressed;
 
-  if (clampButtonPressed && !clampButtonWasPressed) {
+  if (!macroActive && clampButtonPressed && !clampButtonWasPressed) {
     clamp.toggle();
   }
   clampButtonWasPressed = clampButtonPressed;
