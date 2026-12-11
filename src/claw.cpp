@@ -17,7 +17,7 @@ pros::Motor claw(21, pros::MotorGearset::green, pros::MotorUnits::degrees);
 pros::adi::Pneumatics clamp('A', false);
 
 // Claw states using IME angle values
-const std::array<double, 2> clawPositions = {-15.0, 110.0};
+const std::array<double, 3> clawPositions = {-15.0, 105.0, 170.0};
 
 // Active claw PID with output measured in volts
 zips::PID clawPID(0.16,
@@ -45,7 +45,7 @@ void clawInit() {
 
 // Selects one of the two configured claw states
 void setClawState(int state) {
-  state = std::clamp(state, 0, 1);
+  state = std::clamp(state, 0, 2);
   if (state == clawState) return;
 
   clawState = state;
@@ -60,12 +60,13 @@ void clawControl() {
   const bool macroActive = liftMacroActive();
 
   if (!macroActive && buttonPressed && !clawButtonWasPressed && !autonShortcut) {
-    setClawState(1 - clawState);
+    setClawState(clawState == 0 ? 1 : 0);
   }
   clawButtonWasPressed = buttonPressed;
 
   if (!macroActive && clampButtonPressed && !clampButtonWasPressed) {
     clamp.toggle();
+    if (!clamp.is_extended()) startClampOpenLiftMacro();
   }
   clampButtonWasPressed = clampButtonPressed;
 

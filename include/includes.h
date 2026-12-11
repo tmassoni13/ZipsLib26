@@ -76,18 +76,22 @@ double getLiftPosition();
  * Holding L1 drives the lift upward manually, and releasing it stops the lift.
  * Tapping Down runs a PID return to zero. Tapping L2 retracts the clamp. From
  * below 1.5 rotations, it raises to 1.5, moves the claw to its nonzero position,
- * then lowers to 0.98. From 1.5 or above, it moves the claw immediately and
- * lowers directly to 0.98. Tapping Right restores the clamp default. From below
- * 2.3, it raises to 2.3, commands the claw to zero, waits 500 milliseconds, and
- * lowers to 1.1. From above 2.3, it lowers to 2.3 before commanding the claw
- * to zero, then continues to 1.1. Any downward macro starting above 2.3 first
+ * then lowers to 0.95. From 1.5 or above, it moves the claw immediately and
+ * lowers directly to 0.95. Tapping Right restores the clamp default. From below
+ * 1.9, it raises to 1.9, commands the claw to zero, waits 500 milliseconds, and
+ * lowers to 1.05. From above 1.9, it lowers to 1.9 before commanding the claw
+ * to zero, then continues to 1.05. Any downward macro starting above 1.9 first
  * commands the claw to its nonzero position. The horse mechanism starts armed;
  * Right re-arms it, while L1, L2, or Down disarms it. When armed, tapping Up
- * extends the clamp, waits 250
+ * extends the clamp, waits 400
  * milliseconds, then simultaneously runs the intake forward, moves the claw
- * to its nonzero position, and moves the lift to 2.2 rotations. Lift macros
- * abort after three seconds. Manual movement is limited to 4.4 rotations.
- * Call this function repeatedly from opcontrol().
+ * to 105 degrees, and moves the lift to 2.2 rotations. At 4.2 rotations and
+ * above, the claw moves to 170 degrees and returns to 105 degrees below 4.15.
+ * Lift macros abort after three seconds. Tapping Left
+ * normally lowers the lift by 0.25 rotation, returns the clamp to its default
+ * open state, then continues to 0.95 rotation. At maximum height, Left opens
+ * the clamp immediately and lowers directly to 0.95. Manual movement is
+ * limited to 4.4 rotations. Call this function repeatedly from opcontrol().
  */
 void liftControl();
 
@@ -99,6 +103,11 @@ void liftControl();
 bool liftMacroActive();
 
 /**
+ * @brief Waits after the clamp opens, then raises the lift by 0.15 rotation.
+ */
+void startClampOpenLiftMacro();
+
+/**
  * @brief Zeros the claw encoder and selects its zero starting position.
  *
  * The claw must be physically at its zero position when this function is called.
@@ -106,9 +115,9 @@ bool liftMacroActive();
 void clawInit();
 
 /**
- * @brief Selects one of the two configured claw positions.
+ * @brief Selects one of the three configured claw positions.
  *
- * @param state Claw state index: 0 for -15 degrees or 1 for 110 degrees.
+ * @param state Claw state index: 0 for -15, 1 for 105, or 2 for 170 degrees.
  */
 void setClawState(int state);
 
