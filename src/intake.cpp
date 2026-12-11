@@ -18,8 +18,6 @@ void setIntake(int speed) {
 
 // Driver control for intake
 void intakeControl() {
-    if (liftMacroControlsIntake()) return;
-
     if (master.get_digital(pros::E_CONTROLLER_DIGITAL_R2)) {
         setIntake(127);
         toggle.move(127);

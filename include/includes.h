@@ -57,36 +57,46 @@ void setIntake(int speed);
 void intakeControl();
 
 /**
- * @brief Configures the lift motors and zeros their integrated encoders.
+ * @brief Configures the lift and homes it from the persistent absolute angle.
  *
- * The lift must be physically at height 0 when this function is called.
+ * Once angle zero is reached, the multi-turn position is reset to zero.
  */
 void liftInit();
 
 /**
- * @brief Provides manual lift control and runs the L2 macros.
+ * @brief Gets the port-18 lift rotation sensor position in rotations.
+ *
+ * @return Lift position reported by the rotation sensor.
+ */
+double getLiftPosition();
+
+/**
+ * @brief Provides manual lift control and the lift macros.
  *
  * Holding L1 drives the lift upward manually, and releasing it stops the lift.
- * Tapping Down runs a PID return to zero. Manual upward movement is limited to
- * 4.4 motor rotations. Tapping or double-tapping L2 runs the corresponding
- * mechanism macro. PID control is otherwise used only by macros.
+ * Tapping Down runs a PID return to zero. Tapping L2 retracts the clamp. From
+ * below 1.5 rotations, it raises to 1.5, moves the claw to its nonzero position,
+ * then lowers to 0.98. From 1.5 or above, it moves the claw immediately and
+ * lowers directly to 0.98. Tapping Right restores the clamp default. From below
+ * 2.3, it raises to 2.3, commands the claw to zero, waits 500 milliseconds, and
+ * lowers to 1.1. From above 2.3, it lowers to 2.3 before commanding the claw
+ * to zero, then continues to 1.1. Any downward macro starting above 2.3 first
+ * commands the claw to its nonzero position. The horse mechanism starts armed;
+ * Right re-arms it, while L1, L2, or Down disarms it. When armed, tapping Up
+ * extends the clamp, waits 250
+ * milliseconds, then simultaneously runs the intake forward, moves the claw
+ * to its nonzero position, and moves the lift to 2.2 rotations. Lift macros
+ * abort after three seconds. Manual movement is limited to 4.4 rotations.
  * Call this function repeatedly from opcontrol().
  */
 void liftControl();
 
 /**
- * @brief Reports whether the L2 lift/claw/clamp macro is running.
+ * @brief Reports whether a lift macro is running.
  *
  * @return true while the macro is active; otherwise false.
  */
 bool liftMacroActive();
-
-/**
- * @brief Reports whether the active lift macro owns the intake motors.
- *
- * @return true while the single-tap macro controls the intake; otherwise false.
- */
-bool liftMacroControlsIntake();
 
 /**
  * @brief Zeros the claw encoder and selects its zero starting position.
@@ -98,7 +108,7 @@ void clawInit();
 /**
  * @brief Selects one of the two configured claw positions.
  *
- * @param state Claw state index: 0 for zero degrees or 1 for 120 degrees.
+ * @param state Claw state index: 0 for -15 degrees or 1 for 110 degrees.
  */
 void setClawState(int state);
 
