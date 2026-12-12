@@ -27,9 +27,9 @@ struct Tuning {
   double driveSettleError = 1.0;        // inches
   double driveSettleTime = 200.0;       // ms
   double driveTimeout = 3000.0;         // ms
-  double driveKp = 1.5;
+  double driveKp = 1.2;
   double driveKi = 0.0;
-  double driveKd = 10;
+  double driveKd = 8;
   double driveStartI = 3.0;
   double headingKp = .55;
   double headingKi = 0.0;
