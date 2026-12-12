@@ -6,6 +6,7 @@
 
 #include "includes.h"
 #include "Chassis/ChassisController.hpp"
+#include "comm/PiLink.hpp"
 #include "pros/apix.h"
 #include "liblvgl/lvgl.h"
 #include <cstdio>
@@ -14,6 +15,9 @@
 static lv_obj_t* label_x = nullptr;
 static lv_obj_t* label_y = nullptr;
 static lv_obj_t* label_theta = nullptr;
+static lv_obj_t* label_distance_back = nullptr;
+static lv_obj_t* label_distance_right = nullptr;
+static lv_obj_t* label_distance_left = nullptr;
 static lv_obj_t* label_lift = nullptr;
 static lv_obj_t* label_x_select = nullptr;
 static lv_obj_t* label_y_select = nullptr;
@@ -31,6 +35,31 @@ static lv_style_t style_text;
 
 static const char* selected_auton_name = "None";
 static AutonChoice selected_auton = AutonNone;
+
+// Distance from the robot's center to each sensor, in inches.
+// Use positive values when the sensor is mounted outward from the center.
+constexpr double kBackDistanceOffset = 4.25;
+constexpr double kLeftDistanceOffset = 5.5;
+constexpr double kRightDistanceOffset = 5.5;
+
+static void update_distance_label(lv_obj_t* label,
+                                  const char* name,
+                                  std::uint8_t channel,
+                                  double offset) {
+  if (!label) return;
+
+  const double raw_distance = comm::getPiDistanceInches(channel);
+  char buf[32];
+
+  if (raw_distance < 0.0) {
+    std::snprintf(buf, sizeof(buf), "%s: No Data", name);
+  } else {
+    const double distance = raw_distance + offset;
+    std::snprintf(buf, sizeof(buf), "%s: %.1f in", name, distance);
+  }
+
+  lv_label_set_text(label, buf);
+}
 
 static void guiUpdateTask(void*) {
   while (true) {
@@ -73,6 +102,13 @@ static void guiUpdateTask(void*) {
     std::snprintf(liftBuf, sizeof(liftBuf), "Lift: %.2f", getLiftPosition());
     if (label_lift) lv_label_set_text(label_lift, liftBuf);
 
+    update_distance_label(label_distance_back, "B", 4,
+                          kBackDistanceOffset);
+    update_distance_label(label_distance_left, "L", 6,
+                          kLeftDistanceOffset);
+    update_distance_label(label_distance_right, "R", 5,
+                          kRightDistanceOffset);
+
     pros::delay(50);
   }
 }
@@ -114,6 +150,23 @@ static void create_pose_labels(lv_obj_t* parent,
   if (out_x) *out_x = lx;
   if (out_y) *out_y = ly;
   if (out_theta) *out_theta = lt;
+}
+
+static void create_distance_labels(lv_obj_t* parent) {
+  label_distance_back = lv_label_create(parent);
+  lv_label_set_text(label_distance_back, "B: No Data");
+  lv_obj_align(label_distance_back, LV_ALIGN_LEFT_MID, 105, -24);
+  lv_obj_add_style(label_distance_back, &style_text, 0);
+
+  label_distance_left = lv_label_create(parent);
+  lv_label_set_text(label_distance_left, "L: No Data");
+  lv_obj_align(label_distance_left, LV_ALIGN_LEFT_MID, 105, 0);
+  lv_obj_add_style(label_distance_left, &style_text, 0);
+
+  label_distance_right = lv_label_create(parent);
+  lv_label_set_text(label_distance_right, "R: No Data");
+  lv_obj_align(label_distance_right, LV_ALIGN_LEFT_MID, 105, 24);
+  lv_obj_add_style(label_distance_right, &style_text, 0);
 }
 
 static void show_screen(lv_obj_t* screen) {
@@ -175,6 +228,7 @@ void guiInit() {
   lv_obj_add_style(screen_default, &style_screen, 0);
 
   create_pose_labels(screen_default, &label_x, &label_y, &label_theta);
+  create_distance_labels(screen_default);
 
   label_lift = lv_label_create(screen_default);
   lv_label_set_text(label_lift, "Lift: 0.00");

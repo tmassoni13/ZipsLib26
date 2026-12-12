@@ -1,7 +1,8 @@
 /*
     PiLink.hpp
 
-    Declares the Pi serial link configuration and public communication helpers.
+    Declares the Pi serial link configuration and public communication helpers
+    for OTOS pose data, distance sensor measurements, and calibration.
 */
 
 #pragma once
@@ -32,21 +33,21 @@ struct PiLinkConfig {
 void startPiLink(const PiLinkConfig& config);
 
 /**
- * @brief Enables or disables incoming Pi pose updates.
+ * @brief Enables or disables incoming OTOS pose updates.
  *
- * @param enabled True to accept Pi updates, false to ignore them.
+ * Distance sensor updates remain active regardless of this setting.
+ *
+ * @param enabled True to accept pose updates, false to ignore them.
  */
 void setPiLinkEnabled(bool enabled);
 
 /**
- * @brief Checks whether incoming Pi pose updates are enabled.
+ * @brief Checks whether incoming OTOS pose updates are enabled.
  *
- * @return True when Pi updates are enabled.
+ * @return True when pose updates are enabled.
  */
 bool isPiLinkEnabled();
 
-// Send a calibration request to the Pi and wait for a response.
-// Returns true on success, false on failure/timeout.
 /**
  * @brief Requests an OTOS calibration from the Pi and waits for a response.
  *
@@ -55,8 +56,6 @@ bool isPiLinkEnabled();
  */
 bool requestOtosCalibrate(std::uint32_t timeout_ms = 5000);
 
-// Copies the last received payload as ASCII (non-printables become '.').
-// Returns true if a message has been received.
 /**
  * @brief Copies the most recent Pi payload into an ASCII buffer.
  *
@@ -66,5 +65,31 @@ bool requestOtosCalibrate(std::uint32_t timeout_ms = 5000);
  * @return True if a message was available and copied.
  */
 bool getLastPiMessage(char* out, std::size_t out_size, std::uint32_t* out_count);
+
+/**
+ * @brief Returns the latest distance sensor measurement in millimeters.
+ *
+ * @param channel Multiplexer channel (4, 5, or 6).
+ * @return Distance in millimeters, or -1 if invalid, unavailable, or stale.
+ */
+std::int32_t getPiDistance(std::uint8_t channel);
+
+/**
+ * @brief Returns the latest distance sensor measurement in inches.
+ *
+ * @param channel Multiplexer channel (4, 5, or 6).
+ * @return Distance in inches, or -1.0 if invalid, unavailable, or stale.
+ */
+double getPiDistanceInches(std::uint8_t channel);
+
+/**
+ * @brief Checks whether a distance sensor has a valid, recent measurement.
+ *
+ * Measurements expire after 250 milliseconds without a new distance packet.
+ *
+ * @param channel Multiplexer channel (4, 5, or 6).
+ * @return True if the distance measurement is valid.
+ */
+bool isPiDistanceValid(std::uint8_t channel);
 
 }  // namespace comm

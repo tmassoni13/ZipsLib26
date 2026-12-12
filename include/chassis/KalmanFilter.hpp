@@ -12,6 +12,7 @@ private:
   T estimate;
   T errorEstimate;
   T errorMeasure;
+  T processNoise;
   T kalmanGain;
   bool initialized = false;
 
@@ -22,11 +23,16 @@ public:
    * @param initialEstimate Starting estimate value.
    * @param initialError Starting estimate error.
    * @param measureError Measurement error used for updates.
+   * @param processError Expected change in the real value between updates.
    */
-  KalmanFilter(T initialEstimate = 0, T initialError = 1, T measureError = 1)
+  KalmanFilter(T initialEstimate = 0,
+               T initialError = 1,
+               T measureError = 1,
+               T processError = static_cast<T>(0.01))
     : estimate(initialEstimate),
       errorEstimate(initialError),
       errorMeasure(measureError),
+      processNoise(processError),
       kalmanGain(0),
       initialized(false) {}
 
@@ -49,7 +55,7 @@ public:
    * @param measurementNoise Measurement error used by the filter.
    */
   void setErrorValues(T processNoise, T measurementNoise) {
-    errorEstimate = processNoise;
+    this->processNoise = processNoise;
     errorMeasure = measurementNoise;
   }
 
@@ -64,6 +70,9 @@ public:
       estimate = measurement;
       initialized = true;
     }
+
+    // Predict how much uncertainty accumulated since the last measurement.
+    errorEstimate += processNoise;
 
     // Compute Kalman Gain
     kalmanGain = errorEstimate / (errorEstimate + errorMeasure);
