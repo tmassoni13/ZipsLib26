@@ -6,9 +6,11 @@
 
 #include "includes.h"
 #include "Chassis/PID.hpp"
+#include "pros/rtos.hpp"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 
 // Claw motor
 pros::Motor claw(21, pros::MotorGearset::green, pros::MotorUnits::degrees);
@@ -17,7 +19,7 @@ pros::Motor claw(21, pros::MotorGearset::green, pros::MotorUnits::degrees);
 pros::adi::Pneumatics clamp('A', false);
 
 // Claw states using IME angle values
-const std::array<double, 3> clawPositions = {-15.0, 105.0, 170.0};
+const std::array<double, 3> clawPositions = {-15.0, 110.0, 190.0};
 
 // Active claw PID with output measured in volts
 zips::PID clawPID(0.16,
@@ -26,9 +28,31 @@ zips::PID clawPID(0.16,
                   10,
                   20);
 
-int clawState = 0;
+static std::atomic<int> clawState{0};
 bool clawButtonWasPressed = false;
 bool clampButtonWasPressed = false;
+
+// Keep the claw on target through blocking autonomous movements.
+static void holdClaw(void*) {
+  int previousState = -1;
+
+  while (true) {
+    if (pros::competition::is_disabled()) {
+      if (previousState != -1) claw.move_voltage(0);
+      previousState = -1;
+    } else {
+      const int state = clawState.load();
+      if (state != previousState) {
+        clawPID.reset();
+        previousState = state;
+      }
+      const double error = clawPositions[state] - claw.get_position();
+      const double voltage = std::clamp(clawPID.compute(error), -12.0, 12.0);
+      claw.move_voltage(static_cast<int>(voltage * 1000.0));
+    }
+    pros::delay(20);
+  }
+}
 
 // Zeros the claw IME at the closed position and selects the zero starting state
 void clawInit() {
@@ -40,37 +64,28 @@ void clawInit() {
   clawButtonWasPressed = false;
   clampButtonWasPressed = false;
   clamp.retract();
-  clawPID.reset();
+  pros::Task(holdClaw, nullptr, "ClawHold");
 }
 
-// Selects one of the two configured claw states
+// Selects one of the configured claw states.
 void setClawState(int state) {
-  state = std::clamp(state, 0, 2);
-  if (state == clawState) return;
-
-  clawState = state;
-  clawPID.reset();
+  clawState.store(std::clamp(state, 0, 2));
 }
 
-// Toggles the claw with B, toggles the clamp with Y, and actively holds the claw
+// Toggles the claw with B and the clamp with Right.
 void clawControl() {
   const bool buttonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_B);
   const bool autonShortcut = master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN);
-  const bool clampButtonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_Y);
+  const bool clampButtonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_RIGHT);
   const bool macroActive = liftMacroActive();
 
   if (!macroActive && buttonPressed && !clawButtonWasPressed && !autonShortcut) {
-    setClawState(clawState == 0 ? 1 : 0);
+    setClawState(clawState.load() == 0 ? 1 : 0);
   }
   clawButtonWasPressed = buttonPressed;
 
   if (!macroActive && clampButtonPressed && !clampButtonWasPressed) {
-    clamp.toggle();
-    if (!clamp.is_extended()) startClampOpenLiftMacro();
+    toggleClampAndStartLift();
   }
   clampButtonWasPressed = clampButtonPressed;
-
-  const double error = clawPositions[clawState] - claw.get_position();
-  const double voltage = std::clamp(clawPID.compute(error), -12.0, 12.0);
-  claw.move_voltage(static_cast<int>(voltage * 1000.0));
 }

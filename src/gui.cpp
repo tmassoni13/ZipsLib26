@@ -38,24 +38,21 @@ static AutonChoice selected_auton = AutonNone;
 
 // Distance from the robot's center to each sensor, in inches.
 // Use positive values when the sensor is mounted outward from the center.
-constexpr double kBackDistanceOffset = 4.25;
 constexpr double kLeftDistanceOffset = 5.5;
 constexpr double kRightDistanceOffset = 5.5;
 
 static void update_distance_label(lv_obj_t* label,
                                   const char* name,
-                                  std::uint8_t channel,
-                                  double offset) {
+                                  double distance,
+                                  double offset = 0.0) {
   if (!label) return;
 
-  const double raw_distance = comm::getPiDistanceInches(channel);
   char buf[32];
 
-  if (raw_distance < 0.0) {
+  if (distance < 0.0) {
     std::snprintf(buf, sizeof(buf), "%s: No Data", name);
   } else {
-    const double distance = raw_distance + offset;
-    std::snprintf(buf, sizeof(buf), "%s: %.1f in", name, distance);
+    std::snprintf(buf, sizeof(buf), "%s: %.1f in", name, distance + offset);
   }
 
   lv_label_set_text(label, buf);
@@ -102,11 +99,10 @@ static void guiUpdateTask(void*) {
     std::snprintf(liftBuf, sizeof(liftBuf), "Lift: %.2f", getLiftPosition());
     if (label_lift) lv_label_set_text(label_lift, liftBuf);
 
-    update_distance_label(label_distance_back, "B", 4,
-                          kBackDistanceOffset);
-    update_distance_label(label_distance_left, "L", 6,
+    update_distance_label(label_distance_back, "B", comm::getBackDistanceInches());
+    update_distance_label(label_distance_left, "L", comm::getPiDistanceInches(6),
                           kLeftDistanceOffset);
-    update_distance_label(label_distance_right, "R", 5,
+    update_distance_label(label_distance_right, "R", comm::getPiDistanceInches(5),
                           kRightDistanceOffset);
 
     pros::delay(50);

@@ -382,6 +382,13 @@ double getPiDistanceInches(std::uint8_t channel) {
   return static_cast<double>(mm) / 25.4;
 }
 
+double getBackDistanceInches() {
+  constexpr std::uint8_t backChannel = 4;
+  constexpr double backOffset = 4.25;
+  const double distance = getPiDistanceInches(backChannel);
+  return distance < 0.0 ? distance : distance + backOffset;
+}
+
 // Returns whether a distance measurement is valid.
 bool isPiDistanceValid(std::uint8_t channel) {
   return getPiDistance(channel) >= 0;

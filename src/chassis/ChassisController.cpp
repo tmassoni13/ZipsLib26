@@ -6,23 +6,28 @@
 */
 
 #include "Chassis/ChassisController.hpp"
+#include "Chassis/MoveToPose.hpp"
 #include "Chassis/PID.hpp"
 #include "Chassis/Tuning.hpp"
+#include "comm/PiLink.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <cmath>
 
 namespace zips {
 
 // ===================== GLOBAL STATE =====================
-static bool isRunning = false;
-static bool wasCancelled = false;
+static std::atomic<bool> isRunning{false};
+static std::atomic<bool> wasCancelled{false};
 
 static int globalLargeErrorTimeoutMs = 500;
 static int globalSmallErrorTimeoutMs = 150;
 
-static int lastOtosUpdateMs = -1;
+static std::atomic<int> lastOtosUpdateMs{-1};
+static pros::Mutex poseMutex;
 static bool otosOriginSet = false;
 static Pose2D otosOrigin = {0, 0, 0};
 
@@ -42,6 +47,49 @@ static double imuHeadingOffset = 0.0;
 // Local OTOS mount offsets
 static double otosOffsetForward = 0.0; // inches
 static double otosOffsetLeft = 0.0;    // inches
+
+// Copies the configured tuning into the move-to-pose controller.
+static MoveToPoseSettings getMoveToPoseSettings() {
+  MoveToPoseSettings settings;
+  settings.lateralKp = tuning.toLateralKp;
+  settings.lateralKi = tuning.toLateralKi;
+  settings.lateralKd = tuning.toLateralKd;
+  settings.lateralStartI = tuning.toLateralStartI;
+  settings.angularKp = tuning.toAngularKp;
+  settings.angularKi = tuning.toAngularKi;
+  settings.angularKd = tuning.toAngularKd;
+  settings.angularStartI = tuning.toAngularStartI;
+  settings.maxLateralVoltage = tuning.toMaxLateralVoltage;
+  settings.maxAngularVoltage = tuning.toMaxAngularVoltage;
+  settings.closeMaxAngularVoltage = tuning.toCloseMaxAngularVoltage;
+  settings.minLateralVoltage = tuning.toMinLateralVoltage;
+  settings.lateralSlew = tuning.toLateralSlew;
+  settings.angularPriority = tuning.toAngularPriority;
+  settings.lead = tuning.toLead;
+  settings.driftCompensation = tuning.toDriftCompensation;
+  settings.closeDistance = tuning.toCloseDistance;
+  settings.closeMinimumVoltage = tuning.toCloseMinimumVoltage;
+  settings.lateralSettleError = tuning.toLateralSettleError;
+  settings.angularSettleError = tuning.toAngularSettleError;
+  settings.settleTime = static_cast<int>(tuning.toSettleTime);
+  settings.timeout = tuning.toTimeout;
+  settings.earlyExitRange = tuning.toEarlyExitRange;
+  settings.otosTimeout = tuning.toOtosTimeout;
+  return settings;
+}
+
+// Supplies move-to-pose with the drivetrain, pose, and shared motion state.
+static MoveToPoseRuntime getMoveToPoseRuntime() {
+  MoveToPoseRuntime runtime;
+  runtime.leftMotors = leftMotors;
+  runtime.rightMotors = rightMotors;
+  runtime.maxVoltage = constants.maxVoltage;
+  runtime.poseGetter = [] { return chassis.getPose(); };
+  runtime.otosTimestampGetter = [] { return chassis.getLastOtosUpdateMs(); };
+  runtime.running = &isRunning;
+  runtime.cancelled = &wasCancelled;
+  return runtime;
+}
 
 // Applies acceleration limiting to a driver command.
 static double applySlew(double target, double current, double dt, double rate) {
@@ -93,7 +141,7 @@ static double wrapDegrees(double angleDeg) {
 }
 
 // Reads heading from the selected sensor using the OTOS CCW-positive convention.
-static double readHeading() {
+static double selectHeading(double otosHeading) {
   if (headingSource == HeadingSource::Imu && headingImu != nullptr &&
       !headingImu->is_calibrating()) {
     const double rotation = headingImu->get_rotation();
@@ -103,7 +151,15 @@ static double readHeading() {
     }
   }
 
-  return pose.theta;
+  return otosHeading;
+}
+
+// Returns a complete heading sample without racing an OTOS pose update.
+static double readHeading() {
+  poseMutex.take();
+  const double otosHeading = pose.theta;
+  poseMutex.give();
+  return selectHeading(otosHeading);
 }
 
 // ===================== OTOS -> ROBOT CENTER POSE =====================
@@ -116,10 +172,10 @@ Pose2D otosToRobotPose(const Pose2D& sensorPose) {
   const double forward = otosOffsetForward;
   const double left = otosOffsetLeft;
 
-  // forward dir = (sin h, cos h)
-  // left dir    = (-cos h, sin h)
-  const double off_x = forward * std::sin(h) + left * (-std::cos(h));
-  const double off_y = forward * std::cos(h) + left * ( std::sin(h));
+  // forward dir = (-sin h, cos h)
+  // left dir    = (-cos h, -sin h)
+  const double off_x = forward * (-std::sin(h)) + left * (-std::cos(h));
+  const double off_y = forward * std::cos(h) + left * (-std::sin(h));
 
   Pose2D out = sensorPose;
   out.x = sensorPose.x - off_x;
@@ -137,6 +193,12 @@ void ChassisController::setDriveMotors(pros::MotorGroup* left, pros::MotorGroup*
 // Stores the robot constants used by drive calculations.
 void ChassisController::setRobotConstants(const RobotConstants& rc) {
   constants = rc;
+}
+
+// Stores the OTOS mounting position relative to the robot's rotation center.
+void ChassisController::setOtosOffset(double forward, double left) {
+  otosOffsetForward = forward;
+  otosOffsetLeft = left;
 }
 
 // Selects OTOS or a V5 IMU as the heading feedback source.
@@ -170,8 +232,10 @@ void ChassisController::setDefaultTimeouts(int largeErrorMs, int smallErrorMs) {
 
 // Returns the current robot pose estimate.
 Pose2D ChassisController::getPose() const {
+  poseMutex.take();
   Pose2D currentPose = pose;
-  currentPose.theta = readHeading();
+  poseMutex.give();
+  currentPose.theta = selectHeading(currentPose.theta);
   return currentPose;
 }
 
@@ -182,13 +246,15 @@ double ChassisController::getHeading() const {
 
 // Returns the timestamp for the most recent OTOS update.
 int ChassisController::getLastOtosUpdateMs() const {
-  return lastOtosUpdateMs;
+  return lastOtosUpdateMs.load();
 }
 
 // Sets the robot pose and resets the OTOS origin.
 void ChassisController::setPose(Pose2D newPose) {
+  poseMutex.take();
   pose = newPose;
   otosOriginSet = false;
+  poseMutex.give();
 
   if (headingSource == HeadingSource::Imu && headingImu != nullptr) {
     const double rotation = headingImu->get_rotation();
@@ -200,12 +266,16 @@ void ChassisController::setPose(Pose2D newPose) {
 
 // Applies a robot pose without resetting the OTOS origin.
 void ChassisController::applyPose(Pose2D newPose) {
+  poseMutex.take();
   pose = newPose;
+  poseMutex.give();
 }
 
 // Converts and stores a new OTOS pose update.
 void ChassisController::setPoseFromOtos(const Pose2D& sensorPose) {
   Pose2D robotPose = otosToRobotPose(sensorPose);
+
+  poseMutex.take();
 
   if (!otosOriginSet) {
     otosOrigin = robotPose;
@@ -217,8 +287,9 @@ void ChassisController::setPoseFromOtos(const Pose2D& sensorPose) {
   localPose.y -= otosOrigin.y;
   localPose.theta = std::remainder(robotPose.theta - otosOrigin.theta, 360.0);
 
-  applyPose(localPose);
-  lastOtosUpdateMs = pros::millis();
+  pose = localPose;
+  lastOtosUpdateMs.store(pros::millis());
+  poseMutex.give();
 }
 
 // ===================== TURN CONTROL =====================
@@ -254,7 +325,9 @@ void ChassisController::turnTo(double targetHeading, double maxSpeed, const Moti
 
   double maxVel = std::clamp(maxSpeed, 1.0, 127.0);
   double integral = 0.0;
-  double lastError = 0.0;
+  // Prime the derivative with the real starting error so the first control
+  // loop does not interpret the entire turn error as a sudden change.
+  double lastError = headingError;
 
   std::uint32_t startTime = pros::millis();
   std::uint32_t t0 = startTime;
@@ -329,6 +402,48 @@ void ChassisController::turnTo(double targetHeading, double maxSpeed, const Moti
 // Turns the robot to an absolute heading using the default max speed.
 void ChassisController::turnTo(double targetHeading, const MotionOptions& options) {
   turnTo(targetHeading, 127.0, options);
+}
+
+// Moves to an OTOS pose and blocks until completion.
+void ChassisController::to(double x,
+                           double y,
+                           double heading,
+                           const MotionOptions& options) {
+  to({x, y, heading}, options);
+}
+
+// Moves to an OTOS pose with a movement-specific carrot lead.
+void ChassisController::to(double x,
+                           double y,
+                           double heading,
+                           double lead,
+                           const MotionOptions& options) {
+  const Pose2D target{x, y, heading};
+  if (!leftMotors || !rightMotors ||
+      !std::isfinite(target.x) || !std::isfinite(target.y) ||
+      !std::isfinite(target.theta) || !std::isfinite(lead) ||
+      isRunning.exchange(true)) {
+    return;
+  }
+
+  MoveToPoseSettings settings = getMoveToPoseSettings();
+  settings.lead = std::clamp(lead, 0.0, 1.0);
+
+  wasCancelled = false;
+  moveToPose(getMoveToPoseRuntime(), settings, target, options);
+}
+
+// Moves to an OTOS pose and blocks until completion.
+void ChassisController::to(Pose2D target, const MotionOptions& options) {
+  if (!leftMotors || !rightMotors ||
+      !std::isfinite(target.x) || !std::isfinite(target.y) ||
+      !std::isfinite(target.theta) || isRunning.exchange(true)) {
+    return;
+  }
+
+  wasCancelled = false;
+  moveToPose(
+    getMoveToPoseRuntime(), getMoveToPoseSettings(), target, options);
 }
 
 // Drives a distance while holding the current heading.
@@ -590,6 +705,83 @@ void ChassisController::driveDistance(float distance,
 
   if (options.onExit) options.onExit();
   isRunning = false;
+}
+
+static std::optional<float> getBackDistanceTravel(float targetDistance, float fallbackDistance) {
+  if (!std::isfinite(targetDistance) || targetDistance < 0.0 ||
+      !std::isfinite(fallbackDistance)) return std::nullopt;
+
+  const double backDistance = comm::getBackDistanceInches();
+  return backDistance >= 0.0
+    ? static_cast<float>(targetDistance - backDistance)
+    : fallbackDistance;
+}
+
+void ChassisController::driveToBackDistance(float targetDistance, float fallbackDistance,
+                                            const MotionOptions& options) {
+  driveToBackDistance(targetDistance, fallbackDistance, readHeading(),
+                      tuning.driveMaxVoltage, tuning.headingMaxVoltage,
+                      options.timeout > 0.0 ? options.timeout : tuning.driveTimeout,
+                      options);
+}
+
+void ChassisController::driveToBackDistance(float targetDistance, float fallbackDistance,
+                                            float heading, const MotionOptions& options) {
+  if (const auto travel = getBackDistanceTravel(targetDistance, fallbackDistance)) {
+    driveDistance(*travel, heading, options);
+  }
+}
+
+void ChassisController::driveToBackDistance(float targetDistance, float fallbackDistance,
+                                            float heading, float drive_max_voltage,
+                                            float heading_max_voltage) {
+  if (const auto travel = getBackDistanceTravel(targetDistance, fallbackDistance)) {
+    driveDistance(*travel, heading, drive_max_voltage, heading_max_voltage);
+  }
+}
+
+void ChassisController::driveToBackDistance(float targetDistance, float fallbackDistance,
+                                            float heading, float drive_max_voltage,
+                                            float heading_max_voltage,
+                                            const MotionOptions& options) {
+  if (const auto travel = getBackDistanceTravel(targetDistance, fallbackDistance)) {
+    driveDistance(*travel, heading, drive_max_voltage, heading_max_voltage, options);
+  }
+}
+
+void ChassisController::driveToBackDistance(float targetDistance, float fallbackDistance,
+                                            float heading, float drive_max_voltage,
+                                            float heading_max_voltage, float drive_timeout,
+                                            const MotionOptions& options) {
+  if (const auto travel = getBackDistanceTravel(targetDistance, fallbackDistance)) {
+    driveDistance(*travel, heading, drive_max_voltage, heading_max_voltage, drive_timeout, options);
+  }
+}
+
+void ChassisController::driveToBackDistance(float targetDistance, float fallbackDistance,
+                                            float heading, float drive_max_voltage,
+                                            float heading_max_voltage, float drive_settle_error,
+                                            float drive_settle_time, float drive_timeout) {
+  if (const auto travel = getBackDistanceTravel(targetDistance, fallbackDistance)) {
+    driveDistance(*travel, heading, drive_max_voltage, heading_max_voltage,
+                  drive_settle_error, drive_settle_time, drive_timeout);
+  }
+}
+
+void ChassisController::driveToBackDistance(float targetDistance, float fallbackDistance,
+                                            float heading, float drive_max_voltage,
+                                            float heading_max_voltage, float drive_settle_error,
+                                            float drive_settle_time, float drive_timeout,
+                                            float drive_kp, float drive_ki, float drive_kd,
+                                            float drive_starti, float heading_kp, float heading_ki,
+                                            float heading_kd, float heading_starti,
+                                            const MotionOptions& options) {
+  if (const auto travel = getBackDistanceTravel(targetDistance, fallbackDistance)) {
+    driveDistance(*travel, heading, drive_max_voltage, heading_max_voltage,
+                  drive_settle_error, drive_settle_time, drive_timeout,
+                  drive_kp, drive_ki, drive_kd, drive_starti,
+                  heading_kp, heading_ki, heading_kd, heading_starti, options);
+  }
 }
 
 // ===================== DRIVER CONTROL =====================

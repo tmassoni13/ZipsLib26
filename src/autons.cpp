@@ -12,7 +12,8 @@
 using namespace zips;
 
 void match(){
-
+    chassis.setPose({0,0,0});
+    horse();
 }
 
 void skills() {

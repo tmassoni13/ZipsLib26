@@ -74,26 +74,29 @@ double getLiftPosition();
  * @brief Provides manual lift control and the lift macros.
  *
  * Holding L1 drives the lift upward manually, and releasing it stops the lift.
- * Tapping Down runs a PID return to zero. Tapping L2 retracts the clamp. From
- * below 1.5 rotations, it raises to 1.5, moves the claw to its nonzero position,
- * then lowers to 0.95. From 1.5 or above, it moves the claw immediately and
- * lowers directly to 0.95. Tapping Right restores the clamp default. From below
- * 1.9, it raises to 1.9, commands the claw to zero, waits 500 milliseconds, and
- * lowers to 1.05. From above 1.9, it lowers to 1.9 before commanding the claw
- * to zero, then continues to 1.05. Any downward macro starting above 1.9 first
- * commands the claw to its nonzero position. The horse mechanism starts armed;
- * Right re-arms it, while L1, L2, or Down disarms it. When armed, tapping Up
+ * Tapping Up runs a PID return to zero. Tapping L2 retracts the clamp. From
+ * below 0.75 rotation, it raises to 0.75, moves the claw to its nonzero position,
+ * then lowers to 0.15. From 0.75 or above, it moves the claw immediately and
+ * lowers directly to 0.15. Tapping Down while disarmed restores the clamp
+ * default. From below 1.20, it raises to 1.20, commands the claw to zero,
+ * waits 500 milliseconds, and lowers to 0.50. From above 1.20, it commands
+ * the claw out, lowers to 1.20, then commands the claw to zero and continues
+ * to 0.50. The horse mechanism starts armed;
+ * L1, L2, Left, or Up disarms it. Tapping Down while disarmed runs the
+ * loading macro and re-arms it. When armed, tapping Down
  * extends the clamp, waits 400
  * milliseconds, then simultaneously runs the intake forward, moves the claw
- * to 105 degrees, and moves the lift to 2.2 rotations. At 4.2 rotations and
- * above, the claw moves to 170 degrees and returns to 105 degrees below 4.15.
+ * to 110 degrees, and moves the lift to 1.2 rotations. At 4.00 rotations and
+ * above, the claw moves to 190 degrees and returns to 110 degrees below 3.95.
  * Lift macros abort after three seconds. Tapping Left
  * normally lowers the lift by 0.25 rotation, returns the clamp to its default
- * open state, then continues to 0.95 rotation. At maximum height, Left opens
- * the clamp immediately and lowers directly to 0.95. Manual movement is
- * limited to 4.4 rotations. Call this function repeatedly from opcontrol().
+ * open state, then continues to 0.50 rotation. At maximum height, Left opens
+ * the clamp immediately and lowers directly to 0.50. Manual movement is
+ * limited to 4.30 rotations. Call this function repeatedly from opcontrol().
+ *
+ * @param suppressHorseButton True while Down is held for the autonomous shortcut.
  */
-void liftControl();
+void liftControl(bool suppressHorseButton = false);
 
 /**
  * @brief Reports whether a lift macro is running.
@@ -103,9 +106,30 @@ void liftControl();
 bool liftMacroActive();
 
 /**
- * @brief Waits after the clamp opens, then raises the lift by 0.15 rotation.
+ * @brief Toggles the clamp and starts the delayed lift bump if it opens.
  */
-void startClampOpenLiftMacro();
+void toggleClampAndStartLift();
+
+// Blocking autonomous versions of the driver macros. Each runs through
+// completion or the same three-second timeout used in driver control.
+
+/** @brief Runs the L2 macro to flip the claw out and finish at 0.15 rotation. */
+void liftScoreAndReset();
+
+/** @brief Loads at 0.50 rotations after clearing 1.20 rotations and arms the horse mech. */
+void horseReset();
+
+/** @brief Arms the horse mechanism. */
+void armHorseMech();
+
+/** @brief Runs the horse sequence if armed, using the clamp, intake, and 1.2-rotation target. */
+void horse();
+
+/**
+ * @brief Moves the lift to an absolute height using its rotation sensor and PID.
+ * @param rotations Target lift rotations from zero, clamped to 0–4.30.
+ */
+void liftSetHeight(double rotations);
 
 /**
  * @brief Zeros the claw encoder and selects its zero starting position.
@@ -117,12 +141,12 @@ void clawInit();
 /**
  * @brief Selects one of the three configured claw positions.
  *
- * @param state Claw state index: 0 for -15, 1 for 105, or 2 for 170 degrees.
+ * @param state Claw state index: 0 for -15, 1 for 110, or 2 for 190 degrees.
  */
 void setClawState(int state);
 
 /**
- * @brief Toggles the claw with B, toggles the clamp with Y, and holds the claw with PID.
+ * @brief Handles the B claw toggle and Right clamp toggle during driver control.
  *
  * Call repeatedly from opcontrol().
  */

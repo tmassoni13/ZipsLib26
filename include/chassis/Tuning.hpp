@@ -31,6 +31,33 @@ struct Tuning {
   double driveKi = 0.0;
   double driveKd = 8;
   double driveStartI = 3.0;
+
+  // OTOS move-to-pose defaults
+  double toLateralKp = .5;
+  double toLateralKi = 0.0;
+  double toLateralKd = 4;
+  double toLateralStartI = 3.0;
+  double toAngularKp = 0.6;
+  double toAngularKi = 0.0;
+  double toAngularKd = 2;
+  double toAngularStartI = 15.0;
+  double toMaxLateralVoltage = 12.0;        // volts
+  double toMaxAngularVoltage = 12.0;        // volts
+  double toCloseMaxAngularVoltage = 12.0;   // volts
+  double toMinLateralVoltage = 0.0;       // volts
+  double toLateralSlew = 12.0;            // volts per second
+  bool toAngularPriority = true;          // reserves lateral voltage for turning
+  double toLead = 0.6;                    // carrot lead, 0 to 1
+  double toDriftCompensation = 0.0;       // volts squared per inch
+  double toCloseDistance = 7.5;           // inches
+  double toCloseMinimumVoltage = 0.47;    // volts
+  double toLateralSettleError = 1.0;      // inches
+  double toAngularSettleError = 3.0;      // degrees
+  double toSettleTime = 200.0;            // ms
+  double toTimeout = 5000.0;              // ms
+  double toEarlyExitRange = 0.0;          // inches
+  double toOtosTimeout = 250.0;           // ms
+
   double headingKp = .55;
   double headingKi = 0.0;
   double headingKd = 4.4;

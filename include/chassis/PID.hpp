@@ -41,6 +41,11 @@ public:
   void reset();
 
   /**
+   * @brief Clears controller state and primes the derivative with an error.
+   */
+  void reset(double initialError);
+
+  /**
    * @brief Reports whether the controller has settled or timed out.
    */
   bool is_settled() const;

@@ -9,6 +9,7 @@
 #include "pros/imu.hpp"
 #include "pros/motor_group.hpp"
 #include "ChassisTypes.hpp"
+#include <type_traits>
 
 namespace zips {
 
@@ -29,6 +30,14 @@ public:
    * @param constants Wheel, rpm, track width, and voltage constants.
    */
   void setRobotConstants(const RobotConstants& constants);
+
+  /**
+   * @brief Sets the OTOS position relative to the robot's rotation center.
+   *
+   * @param forward Distance forward from the robot center, in inches.
+   * @param left Distance left from the robot center, in inches.
+   */
+  void setOtosOffset(double forward, double left);
 
   /**
    * @brief Selects the sensor used for heading feedback.
@@ -74,6 +83,42 @@ public:
    * @param options Optional callbacks, timeout, and behavior settings.
    */
   void turnTo(double absoluteHeading, const MotionOptions& options);
+
+  /**
+   * @brief Moves to an OTOS pose and blocks until completion.
+   *
+   * @param x Target X coordinate in inches.
+   * @param y Target Y coordinate in inches.
+   * @param heading Target OTOS heading in degrees.
+   * @param options Optional callbacks, triggers, timeout, and reverse mode.
+   */
+  void to(double x,
+          double y,
+          double heading,
+          const MotionOptions& options = {});
+
+  /**
+   * @brief Moves to an OTOS pose using a movement-specific carrot lead.
+   *
+   * @param x Target X coordinate in inches.
+   * @param y Target Y coordinate in inches.
+   * @param heading Target OTOS heading in degrees.
+   * @param lead Carrot lead from 0 to 1.
+   * @param options Optional callbacks, triggers, timeout, and reverse mode.
+   */
+  void to(double x,
+          double y,
+          double heading,
+          double lead,
+          const MotionOptions& options = {});
+
+  /**
+   * @brief Moves to an OTOS pose and blocks until completion.
+   *
+   * @param target Target X, Y, and OTOS heading.
+   * @param options Optional callbacks, triggers, timeout, and reverse mode.
+   */
+  void to(Pose2D target, const MotionOptions& options = {});
 
   /**
    * @brief Drives a distance while holding the current heading.
@@ -184,6 +229,51 @@ public:
                      float heading_kd,
                      float heading_starti,
                      const MotionOptions& options = {});
+
+  /**
+   * @brief Uses one rear distance reading to compute an encoder-based driveDistance move.
+   *
+   * If the starting reading is unavailable, driveDistance uses the fallback travel.
+   * After the first two arguments, the overloads take the same arguments as driveDistance.
+   *
+   * @param targetDistance Desired rear distance in inches, as shown on the brain.
+   * @param fallbackDistance Signed travel in inches from the start, positive forward.
+   * @param options Optional callbacks, approach triggers, and timeout in milliseconds.
+   */
+  void driveToBackDistance(float targetDistance, float fallbackDistance,
+                           const MotionOptions& options = {});
+
+  // Deduce numeric headings so an empty {} still selects MotionOptions.
+  template <typename Heading>
+    requires std::is_arithmetic_v<Heading>
+  void driveToBackDistance(float targetDistance, float fallbackDistance, Heading heading) {
+    driveToBackDistance(targetDistance, fallbackDistance, static_cast<float>(heading), {});
+  }
+
+  void driveToBackDistance(float targetDistance, float fallbackDistance, float heading,
+                           const MotionOptions& options);
+
+  void driveToBackDistance(float targetDistance, float fallbackDistance, float heading,
+                           float drive_max_voltage, float heading_max_voltage);
+
+  void driveToBackDistance(float targetDistance, float fallbackDistance, float heading,
+                           float drive_max_voltage, float heading_max_voltage,
+                           const MotionOptions& options);
+
+  void driveToBackDistance(float targetDistance, float fallbackDistance, float heading,
+                           float drive_max_voltage, float heading_max_voltage,
+                           float drive_timeout, const MotionOptions& options);
+
+  void driveToBackDistance(float targetDistance, float fallbackDistance, float heading,
+                           float drive_max_voltage, float heading_max_voltage,
+                           float drive_settle_error, float drive_settle_time, float drive_timeout);
+
+  void driveToBackDistance(float targetDistance, float fallbackDistance, float heading,
+                           float drive_max_voltage, float heading_max_voltage,
+                           float drive_settle_error, float drive_settle_time, float drive_timeout,
+                           float drive_kp, float drive_ki, float drive_kd, float drive_starti,
+                           float heading_kp, float heading_ki, float heading_kd, float heading_starti,
+                           const MotionOptions& options = {});
 
   // --- Motion Control ---
   /**

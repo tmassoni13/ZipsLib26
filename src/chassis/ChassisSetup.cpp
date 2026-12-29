@@ -32,6 +32,8 @@ void chassisInit() {
     .maxVoltage = 12.0
   });
 
+  chassis.setOtosOffset(1.5, 0.0);
+
   chassis.setDefaultTimeouts(500, 150);
 
   for (const auto& entry : tuning.turnProfiles) {

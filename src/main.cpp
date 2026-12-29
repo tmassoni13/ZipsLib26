@@ -63,6 +63,7 @@ void competition_initialize() {}
  * from where it left off.
  */
 void autonomous() {
+	armHorseMech();
 	switch (getSelectedAuton()) {
 		case AutonSkills: skills(); break;
 		case AutonMatch:  match();  break;
@@ -84,16 +85,21 @@ void autonomous() {
  * task, not resume it from where it left off.
  */
 void opcontrol() {
+	bool usedDownForAuton = false;
 	while (true) {
-		if (master.get_digital(DIGITAL_B) && master.get_digital(DIGITAL_DOWN)) {
-            autonomous();
-          }
+		const bool downPressed = master.get_digital(DIGITAL_DOWN);
+		if (!downPressed) usedDownForAuton = false;
+		if (downPressed && master.get_digital(DIGITAL_B) && !usedDownForAuton) {
+			usedDownForAuton = true;
+			autonomous();
+		}
+
 		double forward = master.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y);
 		double turn = master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
 
 		zips::chassis.control_arcade(forward, turn, 0);
 		intakeControl();
-		liftControl();
+		liftControl(usedDownForAuton);
 		clawControl();
 		pros::delay(20);
 	}

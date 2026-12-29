@@ -77,6 +77,14 @@ void PID::reset() {
   time_spent_running = 0;
 }
 
+// Resets while preventing a derivative kick on the first calculation
+void PID::reset(double initialError) {
+  accumulated_error = 0;
+  previous_error = initialError;
+  time_spent_settled = 0;
+  time_spent_running = 0;
+}
+
 // Checks if PID is settled and can exit the loop or if PID has timed out
 bool PID::is_settled() const {
   if (timeout != 0 && time_spent_running > timeout) return true;

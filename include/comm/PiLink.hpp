@@ -83,6 +83,12 @@ std::int32_t getPiDistance(std::uint8_t channel);
 double getPiDistanceInches(std::uint8_t channel);
 
 /**
+ * @brief Returns the rear distance from the robot center, as shown on the brain.
+ * @return Distance in inches, or -1.0 if invalid, unavailable, or stale.
+ */
+double getBackDistanceInches();
+
+/**
  * @brief Checks whether a distance sensor has a valid, recent measurement.
  *
  * Measurements expire after 250 milliseconds without a new distance packet.
