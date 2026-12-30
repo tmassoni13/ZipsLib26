@@ -85,6 +85,7 @@ void autonomous() {
  * task, not resume it from where it left off.
  */
 void opcontrol() {
+	cancelAutonLift();
 	bool usedDownForAuton = false;
 	while (true) {
 		const bool downPressed = master.get_digital(DIGITAL_DOWN);
@@ -98,7 +99,7 @@ void opcontrol() {
 		double turn = master.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X);
 
 		zips::chassis.control_arcade(forward, turn, 0);
-		intakeControl();
+		if (!autonLiftBusy()) intakeControl();
 		liftControl(usedDownForAuton);
 		clawControl();
 		pros::delay(20);

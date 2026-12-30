@@ -14,6 +14,7 @@ pros::MotorGroup intake({11, -12, -17, 16}, pros::MotorGearset::blue);
 // Sets the intake speed (-127 to 127)
 void setIntake(int speed) {
   intake.move(speed);
+  toggle.move(speed);
 }
 
 // Driver control for intake

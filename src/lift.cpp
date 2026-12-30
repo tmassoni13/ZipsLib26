@@ -11,7 +11,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
+#include <mutex>
 #include <optional>
+#include <utility>
 
 // Lift motors
 pros::MotorGroup lift({13, 14, -15}, pros::MotorGearset::green, pros::MotorUnits::rotations);
@@ -51,6 +54,8 @@ bool clawAtMaxLiftHeight = false;
 bool liftMovingAfterClampOpen = false;
 bool liftWaitingAfterClampOpen = false;
 static bool autonLiftMacroRunning = false;
+static pros::Mutex liftMutex;
+static std::function<void()> startAfterHoming;
 static std::optional<double> requestedLiftHeight;
 bool resetButtonWasPressed = false;
 bool l2WasPressed = false;
@@ -65,6 +70,8 @@ double horseHoldPosition = 0.0;
 double liftLeftReleaseHeight = releaseHeight;
 double clampLiftStartHeight = 0.0;
 double clampLiftTargetHeight = 0.0;
+
+static void runAutonLiftTask(void*);
 
 // Returns the lift rotation sensor position in rotations
 double getLiftPosition() {
@@ -115,13 +122,19 @@ void liftInit() {
   clampLiftStartHeight = 0.0;
   clampLiftTargetHeight = 0.0;
   liftPID.reset();
+  pros::Task(runAutonLiftTask, nullptr, "AutonLift");
 }
 
-bool liftMacroActive() {
+static bool isLiftMoving() {
   return liftReturningToZero || liftMovingToL2Height ||
          liftMovingToRightHeight || liftMovingToHorseHeight ||
          liftMovingToLeftHeight || liftMovingAfterClampOpen ||
          requestedLiftHeight.has_value();
+}
+
+bool liftMacroActive() {
+  std::lock_guard lock(liftMutex);
+  return isLiftMoving();
 }
 
 void stopLiftMacro() {
@@ -187,11 +200,12 @@ void startL2Macro() {
 }
 
 void armHorseMech() {
+  std::lock_guard lock(liftMutex);
   horseMechArmed = true;
 }
 
 void startLoadMacro() {
-  armHorseMech();
+  horseMechArmed = true;
   clamp.retract();
   const double position = getLiftPosition();
 
@@ -296,6 +310,9 @@ static void startClampOpenLiftMacro() {
 }
 
 void toggleClampAndStartLift() {
+  std::lock_guard lock(liftMutex);
+  if (isLiftMoving()) return;
+
   clamp.toggle();
   if (!clamp.is_extended()) startClampOpenLiftMacro();
 }
@@ -435,7 +452,7 @@ static void runLiftMacroTick(std::uint32_t now) {
   if (liftMovingToHorseHeight && !horseWaitingForClamp) setIntake(127);
   updateLiftMacro(now);
 
-  if (liftMacroActive()) {
+  if (isLiftMoving()) {
     const double error = getLiftMacroError();
     const double voltage = std::clamp(liftPID.compute(error), -12.0, 12.0);
     lift.move_voltage(static_cast<int>(voltage * 1000.0));
@@ -444,42 +461,76 @@ static void runLiftMacroTick(std::uint32_t now) {
   }
 }
 
-static void stopInterruptedAutonLiftMacro() {
+static void stopAutonLiftMacro() {
   if (!autonLiftMacroRunning) return;
+  startAfterHoming = nullptr;
+  const bool wasHoming = liftHomingFromAngle;
   stopLiftMacro();
   lift.move_voltage(0);
   autonLiftMacroRunning = false;
-}
-
-static void waitForLiftMacro() {
-  while (liftMacroActive() && !pros::competition::is_disabled()) {
-    runLiftMacroTick(pros::millis());
-    if (liftMacroActive()) pros::delay(20);
+  if (wasHoming) {
+    liftReturningToZero = true;
+    liftHomingFromAngle = true;
+    macroStartedAt = 0;
   }
 }
 
-template <typename StartMacro>
-static void runAutonLiftMacro(StartMacro startMacro) {
-  stopInterruptedAutonLiftMacro();
-  if (pros::competition::is_disabled()) return;
-
-  autonLiftMacroRunning = true;
-  waitForLiftMacro();  // Finish pending startup homing before starting the macro.
-  if (!pros::competition::is_disabled()) {
-    startMacro();
-    waitForLiftMacro();
-  }
-  stopInterruptedAutonLiftMacro();
+void cancelAutonLift() {
+  std::lock_guard lock(liftMutex);
+  stopAutonLiftMacro();
 }
 
-void liftScoreAndReset() { runAutonLiftMacro(startL2Macro); }
-void horseReset() { runAutonLiftMacro(startLoadMacro); }
-void horse() { runAutonLiftMacro(startHorseMacro); }
+bool autonLiftBusy() {
+  std::lock_guard lock(liftMutex);
+  return autonLiftMacroRunning;
+}
+
+static void runAutonLiftTask(void*) {
+  while (true) {
+    {
+      std::lock_guard lock(liftMutex);
+      if (pros::competition::is_disabled()) {
+        stopAutonLiftMacro();
+      } else if (autonLiftMacroRunning) {
+        runLiftMacroTick(pros::millis());
+        if (!isLiftMoving() && startAfterHoming) {
+          auto start = std::move(startAfterHoming);
+          startAfterHoming = nullptr;
+          start();
+        }
+        autonLiftMacroRunning = isLiftMoving();
+      }
+    }
+    pros::delay(20);
+  }
+}
+
+static void startAutonLiftMacro(std::function<void()> startMacro, bool requiresHorseArm = false) {
+  std::lock_guard lock(liftMutex);
+  if (pros::competition::is_disabled() || (requiresHorseArm && !horseMechArmed)) return;
+
+  if (liftHomingFromAngle) {
+    startAfterHoming = std::move(startMacro);
+    autonLiftMacroRunning = true;
+    return;
+  }
+
+  if (isLiftMoving()) {
+    stopLiftMacro();
+    lift.move_voltage(0);
+  }
+  startMacro();
+  autonLiftMacroRunning = isLiftMoving();
+}
+
+void liftScoreAndReset() { startAutonLiftMacro(startL2Macro); }
+void horseReset() { startAutonLiftMacro(startLoadMacro); }
+void horse() { startAutonLiftMacro(startHorseMacro, true); }
 
 void liftSetHeight(double rotations) {
   if (!std::isfinite(rotations)) return;
 
-  runAutonLiftMacro([rotations] {
+  startAutonLiftMacro([rotations] {
     const double target = std::clamp(rotations, 0.0, liftMaxHeight);
     const double position = getLiftPosition();
     if (target == 0.0 || (position > 1.9 && target < position)) {
@@ -494,13 +545,13 @@ void liftSetHeight(double rotations) {
 
 // L1 manually raises; the D-pad and L2 run the lift macros.
 void liftControl(bool suppressHorseButton) {
-  stopInterruptedAutonLiftMacro();
+  std::lock_guard lock(liftMutex);
   const std::uint32_t now = pros::millis();
   const double liftPosition = getLiftPosition();
   const bool resetButtonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_UP);
   const bool horseButtonPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN);
 
-  if (!liftMacroActive()) {
+  if (!isLiftMoving()) {
     if (liftPosition >= clawHighLiftHeight) {
       setClawState(2);
       clawAtMaxLiftHeight = true;
@@ -510,12 +561,12 @@ void liftControl(bool suppressHorseButton) {
     }
   }
 
-  if (liftMacroActive()) {
+  if (isLiftMoving()) {
     const bool l2Pressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_L2);
     const bool leftPressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_LEFT);
     const bool l1Pressed = master.get_digital(pros::E_CONTROLLER_DIGITAL_L1);
 
-    if (resetButtonPressed || l2Pressed || leftPressed || l1Pressed) {
+    if (!autonLiftMacroRunning && (resetButtonPressed || l2Pressed || leftPressed || l1Pressed)) {
       horseMechArmed = false;
     }
 
@@ -524,7 +575,7 @@ void liftControl(bool suppressHorseButton) {
     horseButtonWasPressed = horseButtonPressed;
     leftWasPressed = leftPressed;
 
-    runLiftMacroTick(now);
+    if (!autonLiftMacroRunning) runLiftMacroTick(now);
     return;
   }
 

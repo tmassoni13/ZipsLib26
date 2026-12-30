@@ -110,8 +110,14 @@ bool liftMacroActive();
  */
 void toggleClampAndStartLift();
 
-// Blocking autonomous versions of the driver macros. Each runs through
-// completion or the same three-second timeout used in driver control.
+/** @brief Reports whether the autonomous lift task owns the lift. */
+bool autonLiftBusy();
+
+/** @brief Stops an autonomous lift move and clears any request waiting for homing. */
+void cancelAutonLift();
+
+// Autonomous lift calls return immediately. A new call replaces the current
+// move, or the request waiting for startup homing. Each move keeps its timeout.
 
 /** @brief Runs the L2 macro to flip the claw out and finish at 0.15 rotation. */
 void liftScoreAndReset();
