@@ -29,7 +29,7 @@ zips::PID liftPID(60,
                   2000,
                   20);
 
-constexpr double flipOutHeight = 0.15;
+constexpr double flipOutHeight = 0.12;
 constexpr double flipOutClearanceHeight = 0.75;
 constexpr double releaseHeight = 0.50;
 constexpr double loadHeight = 0.50;
@@ -287,7 +287,7 @@ void startLeftMacro() {
 
 static void startClampOpenLiftMacro() {
   clampLiftStartHeight = getLiftPosition();
-  clampLiftTargetHeight = std::min(clampLiftStartHeight + 0.15, liftMaxHeight);
+  clampLiftTargetHeight = std::min(clampLiftStartHeight + 0.12, liftMaxHeight);
   clampOpenedAt = pros::millis();
   liftWaitingAfterClampOpen = true;
 

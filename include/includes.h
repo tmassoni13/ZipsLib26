@@ -76,8 +76,8 @@ double getLiftPosition();
  * Holding L1 drives the lift upward manually, and releasing it stops the lift.
  * Tapping Up runs a PID return to zero. Tapping L2 retracts the clamp. From
  * below 0.75 rotation, it raises to 0.75, moves the claw to its nonzero position,
- * then lowers to 0.15. From 0.75 or above, it moves the claw immediately and
- * lowers directly to 0.15. Tapping Down while disarmed restores the clamp
+ * then lowers to 0.12. From 0.75 or above, it moves the claw immediately and
+ * lowers directly to 0.12. Tapping Down while disarmed restores the clamp
  * default. From below 1.20, it raises to 1.20, commands the claw to zero,
  * waits 500 milliseconds, and lowers to 0.50. From above 1.20, it commands
  * the claw out, lowers to 1.20, then commands the claw to zero and continues
@@ -119,7 +119,7 @@ void cancelAutonLift();
 // Autonomous lift calls return immediately. A new call replaces the current
 // move, or the request waiting for startup homing. Each move keeps its timeout.
 
-/** @brief Runs the L2 macro to flip the claw out and finish at 0.15 rotation. */
+/** @brief Runs the L2 macro to flip the claw out and finish at 0.12 rotation. */
 void liftScoreAndReset();
 
 /** @brief Loads at 0.50 rotations after clearing 1.20 rotations and arms the horse mech. */
