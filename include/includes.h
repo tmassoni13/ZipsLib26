@@ -86,8 +86,8 @@ double getLiftPosition();
  * loading macro and re-arms it. When armed, tapping Down
  * extends the clamp, waits 400
  * milliseconds, then simultaneously runs the intake forward, moves the claw
- * to 110 degrees, and moves the lift to 1.2 rotations. At 4.00 rotations and
- * above, the claw moves to 190 degrees and returns to 110 degrees below 3.95.
+ * to 105 degrees, and moves the lift to 1.2 rotations. At 4.00 rotations and
+ * above, the claw moves to 190 degrees and returns to 105 degrees below 3.95.
  * Lift macros abort after three seconds. Tapping Left
  * normally lowers the lift by 0.25 rotation, returns the clamp to its default
  * open state, then continues to 0.50 rotation. At maximum height, Left opens
@@ -147,7 +147,7 @@ void clawInit();
 /**
  * @brief Selects one of the three configured claw positions.
  *
- * @param state Claw state index: 0 for -15, 1 for 110, or 2 for 190 degrees.
+ * @param state Claw state index: 0 for -15, 1 for 105, or 2 for 190 degrees.
  */
 void setClawState(int state);
 

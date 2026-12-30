@@ -19,7 +19,7 @@ pros::Motor claw(21, pros::MotorGearset::green, pros::MotorUnits::degrees);
 pros::adi::Pneumatics clamp('A', false);
 
 // Claw states using IME angle values
-const std::array<double, 3> clawPositions = {-15.0, 110.0, 190.0};
+const std::array<double, 3> clawPositions = {-15.0, 105.0, 190.0};
 
 // Active claw PID with output measured in volts
 zips::PID clawPID(0.16,
