@@ -37,7 +37,7 @@ void match(){
     chassis.driveDistance(-22, 45, 6, 5);
     chassis.driveDistance(-6, 45, 1.5, 1.5);
     clamp.set_value(true);
-    chassis.driveDistance(24, 45, 6, 6, {.onStart = [] {liftSetHeight(2.5);}});
+    chassis.driveDistance(26, 45, 6, 6, {.onStart = [] {liftSetHeight(2.5);}});
     chassis.turnTo(90);
     chassis.driveDistance(-12, 90, 6, 6);
     liftSetHeight(2.5);
