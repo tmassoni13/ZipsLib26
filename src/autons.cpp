@@ -22,26 +22,34 @@ void match(){
     liftScoreAndReset();
     pros::delay(200);
     chassis.driveToBackDistance(10, 6);
-    liftSetHeight(0.05);
+    liftSetHeight(0.03);
     chassis.turnTo(145);
     chassis.driveDistance(-14, 145);
-    chassis.driveDistance(-3, 150, 12, 12, {.onExit = [] { clamp.set_value(true); }});
-    pros::delay(150);
-    chassis.driveDistance(18, 145, {.onStart = [] {liftSetHeight(1.5);}});
+    chassis.driveDistance(-3.5, 150, 12, 12, {.onExit = [] { clamp.set_value(true); }});
+    pros::delay(120);
+    chassis.driveDistance(19, 145, {.onStart = [] {liftSetHeight(1.8);}});
     chassis.turnTo(90);
     chassis.driveToBackDistance(5, -5);
     liftScoreAndReset();
     
-    chassis.driveToBackDistance(23, 19);
+    chassis.driveToBackDistance(22, 18);
     chassis.turnTo(45);
-    chassis.driveDistance(-22, 45, 6, 5);
-    chassis.driveDistance(-6, 45, 1.5, 1.5);
+    chassis.driveDistance(-23, 45, 4, 4);
+    chassis.driveDistance(-3.5, 45, 1.5, 1.5);
     clamp.set_value(true);
     chassis.driveDistance(26, 45, 6, 6, {.onStart = [] {liftSetHeight(2.5);}});
     chassis.turnTo(90);
-    chassis.driveDistance(-12, 90, 6, 6);
+    chassis.driveDistance(-18, 90, 6, 6);
     liftSetHeight(2.5);
-    //liftScoreAndReset();
+    liftScoreAndReset();
+    chassis.driveDistance(8, 90);
+    chassis.turnTo(133);
+
+    chassis.driveDistance(30, 133, {.onStart = [] {setIntake(127);}});
+    pros::delay(800);
+    setIntake(0);
+    horseReset();
+    chassis.driveDistance(-15, 180, 8, 4);;
 
 }
 
